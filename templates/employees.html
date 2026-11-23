@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px; margin-bottom: 20px;">
+        <div>
+            <h1 style="margin-bottom: 8px;">Список сотрудников</h1>
+            <p style="margin: 0;">Управление учётными записями стажёров и сотрудников.</p>
+        </div>
+
+        <!-- Блок фильтров, поиска и экспорта -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+            <a href="/api/employees/export" class="btn-export">📥 Скачать Excel/CSV</a>
+
+            <select id="dept-filter" onchange="resetPageAndRender()" style="width: auto; margin: 0;">
+                <option value="">Все отделы</option>
+            </select>
+
+            <label style="display: flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-size: 14px;">
+                <input type="checkbox" id="show-disabled" onchange="resetPageAndRender()" style="width: auto; margin: 0;">
+                Показывать отключённых
+            </label>
+
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="search-input" placeholder="Поиск по ФИО или роли..." oninput="resetPageAndRender()">
+            </div>
+        </div>
+    </div>
+
+    <div class="table-wrapper">
+        <table id="emp-table">
+            <thead>
+                <tr>
+                    <th>ФИО</th>
+                    <th>Отдел</th>
+                    <th>Роль</th>
+                    <th>Создан</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody id="emp-body">
+                <!-- Скелетон -->
+                <tr class="skeleton-row"><td colspan="5"><span class="skeleton" style="width:60%"></span></td></tr>
+                <tr class="skeleton-row"><td colspan="5"><span class="skeleton" style="width:40%"></span></td></tr>
+                <tr class="skeleton-row"><td colspan="5"><span class="skeleton" style="width:75%"></span></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div id="pager" style="display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px;"></div>
+
+    <!-- Окно выдачи нового пароля после сброса -->
+    <div id="pwd-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2>Пароль сброшен</h2>
+            <p id="pwd-modal-text" style="margin-bottom: 12px;"></p>
+            <div class="input-group">
+                <input id="pwd-modal-value" readonly style="font-family: monospace; font-size: 16px;">
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); margin: 8px 0 16px;">
+                Передайте пароль сотруднику лично. При первом входе система попросит его сменить.
+                После закрытия окна пароль больше нигде не отображается.
+            </p>
+            <button type="button" class="btn-block" onclick="copyNewPassword(this)">Копировать</button>
+            <button type="button" class="btn-secondary btn-block" onclick="closePasswordModal()">Закрыть</button>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const PAGE_SIZE = 20;
+    const ROLE_LABELS = { 'Sbis_Stager': 'стажер', 'Sbis_Main': 'основной', 'Sbis_Senior': 'старший' };
+    let allEmployees = []; // Глобальный массив для хранения всех сотрудников
+    let currentPage = 1;
+    let myRole = null;
+
+    function initials(name) {
+        return (name || '?').split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    }
+
+    function roleBadge(role) {
+        const map = {
+            'Sbis_Stager': ['badge-stager', 'Стажер'],
+            'Sbis_Main':   ['badge-main',   'Основной'],
+            'Sbis_Senior': ['badge-senior', 'Старший'],
+            'admin':       ['badge-admin',  'Админ'],
+        };
+        const [cls, label] = map[role] || ['badge-main', role];
+        return `<span class="badge ${cls}">${esc(label)}</span>`;
+    }
+
+    // Загрузка данных
+    async function loadEmployees() {
+        const tbody = document.getElementById('emp-body');
+        try {
+            const [me, res] = await Promise.all([
+                fetch('/api/me').then(r => r.json()),
+                fetch('/api/employees').then(r => r.json()),
+            ]);
+            if (!res.ok) { window.location.href = '/'; return; }
+
+            myRole = me.role;
+            allEmployees = res.employees; // Сохраняем в массив
+            fillDepartmentFilter();
+            render();
+        } catch (e) {
+            tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Не удалось загрузить список</td></tr>';
+        }
+    }
+
+    function fillDepartmentFilter() {
+        const select = document.getElementById('dept-filter');
+        const selected = select.value;
+        const departments = [...new Set(allEmployees.map(e => e.department))].sort();
+        select.innerHTML = '<option value="">Все отделы</option>' +
+            departments.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+        select.value = departments.includes(selected) ? selected : '';
+        // HR и руководителю виден только свой отдел — фильтр не нужен
+        select.style.display = departments.length > 1 ? '' : 'none';
+    }
+
+    function resetPageAndRender() {
+        currentPage = 1;
+        render();
+    }
+
+    function goToPage(page) {
+        currentPage = page;
+        render();
+    }
+
+    // Фильтрация и отрисовка
+    function render() {
+        const query = document.getElementById('search-input').value.toLowerCase().trim();
+        const dept = document.getElementById('dept-filter').value;
+        const tbody = document.getElementById('emp-body');
+
+        // Если вообще нет сотрудников в базе
+        if (allEmployees.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="padding: 0;">
+                        <div class="empty-state">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                            <h3>Здесь пока пусто</h3>
+                            <p>Создайте первого сотрудника, чтобы он появился в списке.</p>
+                        </div>
+                    </td>
+                </tr>
+            `;
+            document.getElementById('pager').innerHTML = '';
+            return;
+        }
+
+        // Фильтруем массив (ищем и по ключу роли, и по русскому названию)
+        const filtered = allEmployees.filter(emp => {
+            if (dept && emp.department !== dept) return false;
+            if (!emp.is_active && !document.getElementById('show-disabled').checked) return false;
+            if (!query) return true;
+            return emp.full_name.toLowerCase().includes(query)
+                || emp.role.toLowerCase().includes(query)
+                || (ROLE_LABELS[emp.role] || '').includes(query)
+                || emp.department.toLowerCase().includes(query);
+        });
+
+        // Если ничего не нашли
+        if (filtered.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="padding: 40px; text-align: center; color: var(--text-soft);">
+                        <div style="font-size: 24px; margin-bottom: 10px;">🔍</div>
+                        Ничего не найдено
+                    </td>
+                </tr>
+            `;
+            document.getElementById('pager').innerHTML = '';
+            return;
+        }
+
+        const pages = Math.ceil(filtered.length / PAGE_SIZE);
+        currentPage = Math.min(currentPage, pages);
+        const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+        tbody.innerHTML = '';
+        pageItems.forEach((emp, i) => {
+            const tr = document.createElement('tr');
+            tr.style.animationDelay = (i * 20) + 'ms'; // Быстрая анимация появления
+            if (!emp.is_active) tr.style.opacity = '0.6';
+            const canPromote = emp.role === 'Sbis_Stager' && myRole !== 'hr';
+            const hrLimited = myRole === 'hr' && emp.role !== 'Sbis_Stager'; // HR работает только со стажёрами
+            const canReset = emp.is_active && !hrLimited;
+            tr.innerHTML = `
+                <td data-label="ФИО">
+                    <div class="cell-user">
+                        <span class="avatar">${esc(initials(emp.full_name))}</span>
+                        <span>${esc(emp.full_name)}</span>
+                    </div>
+                </td>
+                <td data-label="Отдел">${esc(emp.department)}</td>
+                <td data-label="Роль">${roleBadge(emp.role)}${emp.is_active ? '' :
+                    ` <span class="badge badge-stager" title="${esc(emp.disabled_reason || 'причина не указана')}" style="background: rgba(239,68,68,.14); color: #ef4444; border-color: rgba(239,68,68,.35);">Отключён</span>`}</td>
+                <td data-label="Создан">${esc(fmtDate(emp.created_at))}</td>
+                <td data-label="Действия">
+                    ${emp.is_active && canPromote ? `<button class="btn-small" data-action="promote" data-id="${emp.id}">Повысить</button>` : ''}
+                    ${canReset ? `<button class="btn-small btn-secondary" data-action="reset" data-id="${emp.id}">Пароль</button>` : ''}
+                    ${emp.is_active && !hrLimited ? `<button class="btn-small btn-danger" data-action="disable" data-id="${emp.id}">Отключить</button>` : ''}
+                    ${!emp.is_active && !hrLimited ? `<button class="btn-small" data-action="enable" data-id="${emp.id}">Вернуть</button>` : ''}
+                    ${!emp.is_active && myRole === 'admin' ? `<button class="btn-small btn-danger" data-action="delete" data-id="${emp.id}">Удалить навсегда</button>` : ''}
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        const pager = document.getElementById('pager');
+        pager.innerHTML = pages <= 1 ? '' : `
+            <button class="btn-small btn-secondary" ${currentPage === 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">←</button>
+            <span style="color: var(--text-muted); font-size: 14px;">Страница ${currentPage} из ${pages} · всего ${filtered.length}</span>
+            <button class="btn-small btn-secondary" ${currentPage === pages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">→</button>
+        `;
+    }
+
+    // Делегирование: имя сотрудника в атрибут/обработчик не подставляем
+    document.getElementById('emp-body').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (btn.dataset.action === 'promote') promoteEmp(id);
+        if (btn.dataset.action === 'delete') deleteEmp(id);
+        if (btn.dataset.action === 'disable') disableEmp(id);
+        if (btn.dataset.action === 'enable') enableEmp(id);
+        if (btn.dataset.action === 'reset') resetPassword(id, btn);
+    });
+
+    async function resetPassword(id, btn) {
+        const emp = allEmployees.find(e => e.id === id);
+        if (!emp || !confirm(`Сбросить пароль сотрудника ${emp.full_name}? Будет сгенерирован новый.`)) return;
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/api/employee/${id}/reset-password`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({})
+            });
+            const data = await res.json();
+            if (!data.ok) { toast(data.message, false); return; }
+            document.getElementById('pwd-modal-text').textContent = `Новый пароль для ${emp.full_name}:`;
+            document.getElementById('pwd-modal-value').value = data.password;
+            document.getElementById('pwd-modal').classList.add('is-open');
+        } catch (e) {
+            toast('Ошибка сети', false);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function copyNewPassword(btn) {
+        const input = document.getElementById('pwd-modal-value');
+        try {
+            await navigator.clipboard.writeText(input.value);
+            toast('Пароль скопирован', true);
+        } catch (e) {
+            input.select(); // запасной вариант, если буфер обмена недоступен
+            toast('Выделено — нажмите Ctrl+C', true);
+        }
+    }
+
+    function closePasswordModal() {
+        document.getElementById('pwd-modal').classList.remove('is-open');
+        document.getElementById('pwd-modal-value').value = '';
+    }
+
+    async function promoteEmp(id) {
+        const res = await fetch(`/api/employee/${id}/promote`, {method: 'POST'});
+        const data = await res.json();
+        toast(data.message, data.ok);
+        if (data.ok) loadEmployees();
+    }
+
+    async function disableEmp(id) {
+        const emp = allEmployees.find(e => e.id === id);
+        if (!emp) return;
+        const reason = prompt(`Отключить сотрудника ${emp.full_name}?\nПричина (необязательно, до 100 символов):`);
+        if (reason === null) return; // нажали «Отмена»
+        const res = await fetch(`/api/employee/${id}/disable`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ reason })
+        });
+        const data = await res.json();
+        toast(data.message, data.ok);
+        if (data.ok) loadEmployees();
+    }
+
+    async function enableEmp(id) {
+        const emp = allEmployees.find(e => e.id === id);
+        if (!emp || !confirm(`Вернуть сотрудника ${emp.full_name}?`)) return;
+        const res = await fetch(`/api/employee/${id}/enable`, {method: 'POST'});
+        const data = await res.json();
+        toast(data.message, data.ok);
+        if (data.ok) loadEmployees();
+    }
+
+    async function deleteEmp(id) {
+        const emp = allEmployees.find(e => e.id === id);
+        if (!emp || !confirm(`УДАЛИТЬ НАВСЕГДА сотрудника ${emp.full_name}? Это нельзя отменить.`)) return;
+        const res = await fetch(`/api/employee/${id}`, {method: 'DELETE'});
+        const data = await res.json();
+        toast(data.message, data.ok);
+        if (data.ok) loadEmployees();
+    }
+
+    loadEmployees();
+</script>
+{% endblock %}

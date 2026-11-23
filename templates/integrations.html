@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block container_class %} integrations-container{% endblock %}
+
+{% block content %}
+    <div class="integrations-heading">
+        <h1>Интеграции</h1>
+        <button type="button" id="uis-refresh" class="btn-secondary"
+                data-url="{{ url_for('pages.api_uis_refresh') }}"
+                title="Обновить список UIS" aria-label="Обновить список UIS">↻</button>
+    </div>
+    <p id="uis-refresh-status" role="status" hidden></p>
+    <p>UIS · <span id="uis-page-quota" data-limit="{{ uis_limit }}">{{ uis_remaining }} из {{ uis_limit }} запросов</span>
+       · Сброс в 00:00 по Екатеринбургу</p>
+    <p>Список UIS: {{ uis_updated.strftime('%d.%m.%Y %H:%M') if uis_updated else 'ещё не обновлялся' }}</p>
+    <label for="uis-search">Поиск сотрудников</label>
+    <input id="uis-search" type="search" placeholder="Имя, логин AD или отдел">
+    <div class="uis-filters" role="group" aria-label="Фильтр по статусу UIS">
+        {% for value, label in [('', 'Все'), ('linked', 'Привязаны'), ('unlinked', 'Без привязки'), ('review', 'Требуют проверки')] %}
+        <button type="button" class="btn-secondary" data-uis-filter="{{ value }}"
+                aria-pressed="{{ 'false' if value else 'true' }}">{{ label }} <strong data-uis-count>0</strong></button>
+        {% endfor %}
+    </div>
+    <p id="uis-filter-empty" role="status" hidden>По заданным условиям никого не найдено.</p>
+    <div class="table-wrapper">
+        <table aria-label="Сотрудники из базы панели">
+            <thead>
+                <tr><th>Сотрудник</th><th>Логин AD</th><th>Отдел</th><th>Статус</th><th>UIS</th></tr>
+            </thead>
+            <tbody>
+                {% for employee in employees %}
+                <tr data-uis-state="{{ 'linked' if employee.id in linked else ('review' if employee.uis_employee_id or not uis_updated else 'unlinked') }}">
+                    <td data-label="Сотрудник">{{ employee.full_name }}</td>
+                    <td data-label="Логин AD">{{ employee.login }}</td>
+                    <td data-label="Отдел">{{ employee.department or '—' }}</td>
+                    <td data-label="Статус">{{ 'Активен' if employee.is_active else 'Отключён' }}</td>
+                    <td data-label="UIS">
+                        <button type="button" class="uis-status"
+                                data-uis-url="{{ url_for('pages.api_uis_employee', employee_id=employee.id) }}"
+                                data-uis-manage="{{ url_for('pages.api_uis_manage', employee_id=employee.id) }}"
+                                data-uis-requested-role="{{ employee.uis_requested_role or '' }}"
+                                data-disable-url="{{ url_for('employees.disable_employee', emp_id=employee.id) }}"
+                                data-ad-login="{{ employee.login }}"
+                                data-employee-active="{{ 'true' if employee.is_active else 'false' }}"
+                                data-employee-name="{{ employee.full_name }}"
+                                data-linked="{{ 'true' if employee.id in linked else 'false' }}"
+                                aria-label="UIS: {{ 'привязан' if employee.id in linked else 'нет привязки' }}. {{ employee.full_name }}"
+                                aria-haspopup="dialog">UIS</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5">Сотрудников пока нет</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <dialog id="uis-dialog" class="modal-content" aria-labelledby="uis-dialog-title">
+        <h2 id="uis-dialog-title"></h2>
+        <p id="uis-message" role="status"></p>
+        <dl id="uis-profile"></dl>
+        <form id="uis-link" hidden>
+            <label for="uis-login">Логин сотрудника в UIS</label>
+            <input id="uis-login" maxlength="254" required>
+            <button type="submit" class="btn-secondary btn-block">Найти и привязать</button>
+        </form>
+        <button type="button" id="uis-create" class="btn-secondary btn-block" hidden>Создать сотрудника в UIS</button>
+        <form id="uis-sip" hidden>
+            <label for="uis-virtual-number">Виртуальный номер UIS</label>
+            <input id="uis-virtual-number" placeholder="7XXXXXXXXXX" inputmode="numeric" pattern="7[0-9]{10}" required>
+            <label for="uis-sip-id">ID существующей SIP-линии</label>
+            <input id="uis-sip-id" type="number" min="1" step="1" placeholder="Для привязки">
+            <button type="submit" class="btn-secondary" value="sip_create">Создать SIP</button>
+            <button type="submit" class="btn-secondary" value="sip_link">Привязать SIP</button>
+        </form>
+        <p id="uis-delete-status" hidden></p>
+        <button type="button" id="uis-delete" class="btn-danger btn-block" hidden>Удалить из UIS, SIP и AD</button>
+        <form id="uis-delete-confirm" hidden>
+            <p id="uis-delete-plan"></p>
+            <label for="uis-delete-login">Логин AD для подтверждения</label>
+            <input id="uis-delete-login" required autocomplete="off">
+            <button type="submit" class="btn-danger btn-block">Подтвердить удаление</button>
+        </form>
+        <form id="uis-role-form">
+            <label for="uis-role">Роль доступа UIS</label>
+            <select id="uis-role">
+                <option value="">Не выбрана</option>
+                {% for category, roles in uis_roles.items() %}
+                <optgroup label="{{ category }}">
+                    {% for role in roles %}
+                    <option value="{{ role }}">{{ role }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-secondary btn-block">Сохранить выбор</button>
+            <p id="uis-role-status" role="status">Выбранную роль назначает администратор в личном кабинете UIS.</p>
+        </form>
+        <p id="uis-quota"></p>
+        <form method="dialog">
+            <button class="btn-secondary btn-block">Закрыть</button>
+        </form>
+    </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='uis.js', v='status-counts') }}" defer></script>
+{% endblock %}

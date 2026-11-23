@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <div class="dashboard-header">
+        <div class="header-left">
+            <h1>Панель управления сотрудниками <span class="wave">👋</span></h1>
+            <p>Управление учётными записями в AD.</p>
+        </div>
+
+        {% if session.get('user_id') %}
+        <div class="header-right">
+            <div class="profile-widget">
+                <div class="profile-avatar" id="profile-avatar" style="background-size: cover; background-position: center;">...</div>
+                <div class="profile-info">
+                    <div class="profile-greeting" id="greeting-text">Загрузка...</div>
+                    <div class="profile-date" id="greeting-date"></div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if session.get('user_id') %}
+        <!-- СТАТИСТИКА (Со скелетонами) -->
+        <div class="stats-accordion" style="margin-top: 0;">
+            <div class="stat-accordion-item">
+                <div class="stat-header" onclick="toggleAccordion('acc-total')">
+                    <div class="stat-title"><span class="stat-icon">👥</span><span>Всего сотрудников</span></div>
+                    <div class="stat-value" id="stat-total"><span class="skeleton-text"></span></div>
+                </div>
+                <div class="stat-body" id="acc-total"><div class="loading-text">Загрузка...</div></div>
+            </div>
+            <div class="stat-accordion-item">
+                <div class="stat-header" onclick="toggleAccordion('acc-stagers')">
+                    <div class="stat-title"><span class="stat-icon">🎓</span><span>Стажёры</span></div>
+                    <div class="stat-value text-success" id="stat-stagers"><span class="skeleton-text"></span></div>
+                </div>
+                <div class="stat-body" id="acc-stagers"><div class="loading-text">Загрузка...</div></div>
+            </div>
+            <div class="stat-accordion-item">
+                <div class="stat-header" onclick="toggleAccordion('acc-staff')">
+                    <div class="stat-title"><span class="stat-icon">💼</span><span>Основной состав</span></div>
+                    <div class="stat-value" id="stat-staff"><span class="skeleton-text"></span></div>
+                </div>
+                <div class="stat-body" id="acc-staff"><div class="loading-text">Загрузка...</div></div>
+            </div>
+        </div>
+
+        <!-- БЫСТРЫЕ ДЕЙСТВИЯ -->
+        <h2 style="margin-top: 30px; margin-bottom: 16px;">Быстрые действия</h2>
+        <div class="actions-grid">
+            <a href="/create" class="action-card">
+                <div class="action-icon">➕</div>
+                <div class="action-text"><h3>Создать сотрудника</h3><p>Добавить нового стажёра в AD</p></div>
+            </a>
+            <a href="/import" class="action-card">
+                <div class="action-icon">📥</div>
+                <div class="action-text"><h3>Массовый импорт</h3><p>Создать сразу много сотрудников из CSV</p></div>
+            </a>
+            <a href="/employees" class="action-card">
+                <div class="action-icon">📋</div>
+                <div class="action-text"><h3>Список сотрудников</h3><p>Просмотр и удаление записей</p></div>
+            </a>
+            <a href="/logs" class="action-card">
+                <div class="action-icon">🕘</div>
+                <div class="action-text"><h3>Журнал действий</h3><p>Полная история с поиском</p></div>
+            </a>
+            {% if session.get('role') == 'admin' %}
+            <a href="/users" class="action-card">
+                <div class="action-icon">🔑</div>
+                <div class="action-text"><h3>Пользователи панели</h3><p>HR, руководители, пароли</p></div>
+            </a>
+            {% endif %}
+        </div>
+
+        <!-- ГРАФИК -->
+        <div class="chart-container" style="margin-top: 24px;">
+            <h2 style="margin-bottom: 16px;">Создано сотрудников за 7 дней</h2>
+            <div class="chart-wrapper" style="height: 200px;"><canvas id="activityChart"></canvas></div>
+        </div>
+    {% endif %}
+{% endblock %}
+
+<!-- ПРАВАЯ КОЛОНКА (ВНЕ ОКНА) -->
+{% block sidebar %}
+    {% if session.get('user_id') %}
+    <div class="sidebar-panel">
+        <h2 style="margin-bottom: 16px; font-size: 18px; margin-top: 10px;">Лента событий</h2>
+        <div class="log-list" id="log-list">
+            <div class="loading-text">Загрузка...</div>
+        </div>
+        <a href="/logs" style="display: block; margin-top: 12px; font-size: 13px; color: var(--accent);">Весь журнал →</a>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let statsData = { employees: [] };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        {% if session.get('user_id') %}
+            const dateOptions = { weekday: 'long', day: 'numeric', month: 'long' };
+            const today = new Date().toLocaleDateString('ru-RU', dateOptions);
+            document.getElementById('greeting-date').textContent = today.charAt(0).toUpperCase() + today.slice(1);
+
+            fetch('/api/stats')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.ok) {
+                        statsData = data;
+                        const name = data.user_name || 'Пользователь';
+                        document.getElementById('greeting-text').innerHTML = getGreeting(name);
+
+                        const avatarDiv = document.getElementById('profile-avatar');
+                        if (data.user_avatar) {
+                            avatarDiv.textContent = '';
+                            avatarDiv.style.backgroundImage = `url('/static/avatars/${encodeURIComponent(data.user_avatar)}')`;
+                        } else {
+                            avatarDiv.textContent = name.substring(0, 2).toUpperCase();
+                        }
+
+                        document.getElementById('stat-total').textContent = data.total;
+                        document.getElementById('stat-stagers').textContent = data.stagers;
+                        document.getElementById('stat-staff').textContent = data.staff;
+                        renderAccordions();
+                    }
+                });
+
+            fetch('/api/chart_data')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.ok) {
+                        const ctx = document.getElementById('activityChart').getContext('2d');
+                        let gradient = ctx.createLinearGradient(0, 0, 0, 200);
+                        gradient.addColorStop(0, 'rgba(79, 124, 255, 0.5)');
+                        gradient.addColorStop(1, 'rgba(79, 124, 255, 0)');
+
+                        new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: data.labels,
+                                datasets: [{ label: 'Создано', data: data.data, borderColor: '#4f7cff', backgroundColor: gradient, borderWidth: 3, pointBackgroundColor: '#fff', pointBorderColor: '#4f7cff', pointBorderWidth: 2, pointRadius: 4, pointHoverRadius: 6, fill: true, tension: 0.4 }]
+                            },
+                            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: '#94a3b8' }, grid: { color: 'rgba(148, 163, 184, 0.1)' } }, x: { ticks: { color: '#94a3b8' }, grid: { display: false } } } }
+                        });
+                    }
+                });
+
+            fetch('/api/logs')
+                .then(res => res.json())
+                .then(data => {
+                    const container = document.getElementById('log-list');
+                    if (data.ok) {
+                        if (data.logs.length === 0) {
+                            container.innerHTML = '<div class="list-empty">Пока нет действий</div>';
+                            return;
+                        }
+                        container.innerHTML = renderLogItems(data.logs);
+                    } else {
+                        container.innerHTML = '<div class="list-empty">Ошибка доступа</div>';
+                    }
+                });
+        {% endif %}
+    });
+
+    function toggleAccordion(id) {
+        const body = document.getElementById(id);
+        const allBodies = document.querySelectorAll('.stat-body');
+        allBodies.forEach(b => { if (b.id !== id) b.classList.remove('open'); });
+        body.classList.toggle('open');
+    }
+
+    function accordionList(emps, emptyText) {
+        if (emps.length === 0) return `<div class="list-empty">${emptyText}</div>`;
+        return emps.map(e => `
+            <div class="list-item">
+                <div class="list-item-name">${esc(e.full_name)}</div>
+                <div class="list-item-meta">${esc(e.department)} • <span style="color: var(--text-soft)">${esc(fmtDate(e.created_at))}</span></div>
+            </div>`).join('');
+    }
+
+    function renderAccordions() {
+        const emps = statsData.employees;
+        document.getElementById('acc-total').innerHTML = accordionList(emps, 'Список пуст');
+        document.getElementById('acc-stagers').innerHTML = accordionList(emps.filter(e => e.role === 'Sbis_Stager'), 'Стажёров нет');
+        document.getElementById('acc-staff').innerHTML = accordionList(emps.filter(e => e.role !== 'Sbis_Stager'), 'Основной состав пуст');
+    }
+</script>
+{% endblock %}

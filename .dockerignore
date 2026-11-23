@@ -1,0 +1,25 @@
+.venv/
+instance/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.bak
+backups/
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+dont need/
+.git/
+.gitignore
+README.md
+scripts/saby_debug/
+tests/
+CLAUDE.md
+PROGRESS.md
+TROUBLESHOOTING.md
+requirements-dev.txt
+logs/
+secrets/
+отложено до API ключа/

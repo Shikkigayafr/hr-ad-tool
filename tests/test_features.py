@@ -90,7 +90,7 @@ def post_import(client, text, dry_run=False, **kwargs):
 
 
 GOOD_CSV = """ФИО;Логин;Email;Отдел;Роль;Пароль
-Петров Пётр Петрович;petrov.pp;petrov@evostor.ru;Офис;Стажер;
+Петров Пётр Петрович;petrov.pp;petrov@example.org;Офис;Стажер;
 Сидорова Анна;sidorova.a;;Офис;Основной;Custom1!pass
 """
 

@@ -37,7 +37,7 @@ def register_cli(app):
         if not User.query.filter_by(username="admin").first():
             from secret_utils import read_secret
             password = read_secret("INITIAL_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
-            admin = User(username="admin", role="admin", first_name="Карим")
+            admin = User(username="admin", role="admin", first_name="Администратор")
             admin.set_password(password)
             db.session.add(admin)
             print(f"Админ создан: admin / {password}")

@@ -1,5 +1,5 @@
 /* ============================================================
-   HR → AD Panel · Modern UI
+   Панель управления сотрудниками · Modern UI
    ============================================================ */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -64,6 +64,8 @@
 html { scroll-behavior: smooth; }
 
 body {
+    display: flex;
+    flex-direction: column;
     font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Tahoma, sans-serif;
     background: var(--bg);
     color: var(--text);
@@ -136,6 +138,22 @@ p { margin: 8px 0; color: var(--text-muted); }
 }
 .navbar a:hover { background: rgba(255,255,255,.08); color: #fff; transform: translateY(-1px); }
 .navbar a:active { transform: translateY(0); }
+
+.nav-integrations > a {
+    white-space: nowrap;
+}
+
+.nav-integrations > a[aria-current="page"] {
+    color: #fff;
+}
+
+@media (min-width: 1200px) {
+    .nav-integrations {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+}
 
 .btn-login {
     background: var(--accent-grad);
@@ -742,6 +760,16 @@ tbody td:last-child { white-space: nowrap; }
 }
 .modal-content button + button { margin-top: 10px; }
 
+#employee-password-dialog {
+    margin: auto;
+    max-width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    color: var(--text);
+}
+#employee-password-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+#employee-password-close { margin-top: 10px; }
+
 /* ---------- Toast (Уведомления) ---------- */
 .toast-stack {
     position: fixed;
@@ -1193,6 +1221,64 @@ input.input-error {
     margin-right: 0; 
 }
 
+.main-wrapper .integrations-container {
+    max-width: 1180px;
+}
+
+button.uis-status {
+    --uis-fill: #fef2f2;
+    --uis-color: #991b1b;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: var(--uis-fill);
+    color: var(--uis-color);
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+button.uis-status[data-linked="true"] {
+    --uis-fill: #dcfce7;
+    --uis-color: #166534;
+}
+
+[data-theme="dark"] button.uis-status {
+    --uis-fill: #42212c;
+    --uis-color: #fca5a5;
+}
+
+[data-theme="dark"] button.uis-status[data-linked="true"] {
+    --uis-fill: #16372d;
+    --uis-color: #86efac;
+}
+
+button.uis-status::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+button.uis-status:hover { filter: brightness(1.12); }
+
+#uis-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    overflow: auto;
+}
+
+#uis-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+#uis-profile dt { color: var(--text-muted); font-size: 13px; }
+#uis-profile dd { margin: 0 0 10px; overflow-wrap: anywhere; }
+
 /* 3. Сайдбар — ПРИБИТ К ПРАВОМУ КРАЮ ЭКРАНА */
 .sidebar-panel {
     position: fixed;     /* Вырываем из потока и фиксируем */
@@ -1456,4 +1542,38 @@ input.input-error {
 @keyframes shimmer {
     0% { background-position: -200% 0; }
     100% { background-position: 200% 0; }
+}
+
+.integrations-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.integrations-heading h1, #uis-refresh { margin: 0; }
+#uis-refresh { width: 40px; height: 40px; padding: 0; font-size: 22px; }
+
+.uis-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 16px 0 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.uis-filters button {
+    margin: 0;
+    padding: 7px 12px;
+    font-size: 13px;
+}
+
+.uis-filters button[aria-pressed="true"] {
+    border-color: var(--accent);
+}
+
+.uis-filters strong {
+    margin-inline-start: 6px;
+    font-variant-numeric: tabular-nums;
 }

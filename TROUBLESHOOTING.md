@@ -1,6 +1,17 @@
 # Журнал решенных проблем (Troubleshooting)
 
-В этом файле собраны ошибки, с которыми я столкнулся при разработке панели HR → AD, и способы их решения.
+## 2026-11-10 — Gunicorn 26 и read-only контейнер
+**Симптом:** при работающем `/health` в журнале есть `Control server error: Read-only file system: '/app/.gunicorn'`.
+**Причина:** Gunicorn создаёт управляющий Unix-сокет в рабочей директории; контейнер намеренно работает с `read_only: true`.
+**Решение:** в команде запуска Dockerfile добавлен `--no-control-socket`; управляющий интерфейс панелью не используется. После пересборки проверены запуск и основные HTTP/Socket.IO-сценарии на отдельной PostgreSQL.
+
+## 2026-11-10 — отзыв доступа и проверка LDAPS
+- После обновления требуется повторный вход: cookie без привязки к текущему паролю больше не принимаются. Смена/сброс пароля отзывает старые сессии, изменение прав отключает старые комнаты Socket.IO перед рассылкой.
+- Если LDAPS выдаёт ошибку проверки сертификата, укажите DNS-имя DC из сертификата в AD_SERVER и доверенный PEM CA в AD_CA_CERTS_FILE (в Docker файл нужно смонтировать). Проверка сертификата больше не отключается.
+- За HTTPS-proxy при ошибке «Недопустимый источник запроса» настройте исходный Host, X-Forwarded-Proto и TRUST_PROXY=true. Прямой доступ к приложению при доверии заголовкам proxy должен быть закрыт.
+- Ошибка запуска про SECRET_KEY означает, что нужен постоянный случайный ключ вместо шаблона. Ошибка NAME_FILE означает отсутствующий или пустой явно указанный файл секрета.
+
+В этом файле собраны ошибки, с которыми я столкнулся при разработке панели управления сотрудниками, и способы их решения.
 
 ## 1. Сессия слетает при переходе на страницу `/create` или `/employees`
 **Симптом:** При клике на ссылку страница открывается на секунду и перекидывает на главную.
@@ -27,7 +38,7 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 Решение:
 
 Создать самоподписанный сертификат через PowerShell:
-New-SelfSignedCertificate -DnsName "WIN-0NEPP7V4NH4.evostore.local", "WIN-0NEPP7V4NH4" -CertStoreLocation cert:\LocalMachine\My
+New-SelfSignedCertificate -DnsName "DC01.example.local", "DC01" -CertStoreLocation cert:\LocalMachine\My
 
 Скопировать этот сертификат из папки «Личное» в «Доверенные корневые центры сертификации» через certlm.msc.
 
@@ -48,7 +59,7 @@ New-SelfSignedCertificate -DnsName "WIN-0NEPP7V4NH4.evostore.local", "WIN-0NEPP7
 Симптом: Ошибка создания: {'result': 68, 'description': 'entryAlreadyExists'...}
 Причина: Пользователь с таким логином уже существует в AD (возможно, остался от прошлых тестов).
 Решение: Сменить логин при создании, либо удалить старых тестовых пользователей через PowerShell:
-Get-ADUser -Filter * -SearchBase "OU=NewUsers,DC=evostore,DC=local" | Remove-ADUser -Confirm:$false
+Get-ADUser -Filter * -SearchBase "OU=NewUsers,DC=example,DC=local" | Remove-ADUser -Confirm:$false
 
 
 ## 7. Saby: Ошибка "Убедитесь, что было передано поле \"organization\""

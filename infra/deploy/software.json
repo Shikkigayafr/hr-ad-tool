@@ -5,7 +5,7 @@
   { "name": "RustDesk",         "type": "winget", "id": "RustDesk.RustDesk" },
   { "name": "AnyDesk",          "type": "winget", "id": "AnyDesk.AnyDesk" },
 
-  { "name": "RuDesk", "type": "exe", "path": "\\\\evostore.local\\NETLOGON\\deploy\\installers\\rudesk-setup.exe", "args": "/S", "detect": "RuDesk*" },
-  { "name": "Happ",   "type": "exe", "path": "\\\\evostore.local\\NETLOGON\\deploy\\installers\\happ-setup.exe",   "args": "/S", "detect": "Happ*" },
-  { "name": "UIS",    "type": "exe", "path": "\\\\evostore.local\\NETLOGON\\deploy\\installers\\uis-setup.exe",    "args": "/S", "detect": "UIS*" }
+  { "name": "RuDesk", "type": "exe", "path": "\\\\example.local\\NETLOGON\\deploy\\installers\\rudesk-setup.exe", "args": "/S", "detect": "RuDesk*" },
+  { "name": "Happ",   "type": "exe", "path": "\\\\example.local\\NETLOGON\\deploy\\installers\\happ-setup.exe",   "args": "/S", "detect": "Happ*" },
+  { "name": "UIS",    "type": "exe", "path": "\\\\example.local\\NETLOGON\\deploy\\installers\\uis-setup.exe",    "args": "/S", "detect": "UIS*" }
 ]

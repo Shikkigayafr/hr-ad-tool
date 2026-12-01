@@ -26,6 +26,9 @@ class Employee(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     full_name = db.Column(db.String(150), nullable=False)
     login = db.Column(db.String(80), unique=True, nullable=False)
+    uis_requested_role = db.Column(db.String(40), nullable=True)
+    uis_employee_id = db.Column(db.BigInteger, nullable=True)
+    issued_password = db.Column(db.Text, nullable=True)  # Зашифрованный последний пароль, выданный панелью
     department = db.Column(db.String(100), nullable=False)
     role = db.Column(db.String(50), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
@@ -34,7 +37,10 @@ class Employee(db.Model):
     disabled_at = db.Column(db.DateTime, nullable=True)
     disabled_reason = db.Column(db.String(200), nullable=True)
 
-    __table_args__ = (db.Index('ix_employee_department', 'department'),)
+    __table_args__ = (
+        db.Index('ix_employee_department', 'department'),
+        db.Index('ix_employee_uis_link', 'uis_employee_id', unique=True),
+    )
 
 class ActionLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -55,3 +61,13 @@ class LoginHistory(db.Model):
 
     # Блокировка входа считает неудачные попытки по (ip, username, время)
     __table_args__ = (db.Index('ix_login_history_lookup', 'ip_address', 'username', 'timestamp'),)
+
+class UisDailyUsage(db.Model):
+    day = db.Column(db.Date, primary_key=True)
+    requests = db.Column(db.Integer, nullable=False)
+
+
+class UisSnapshot(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    profiles = db.Column(db.JSON, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False)

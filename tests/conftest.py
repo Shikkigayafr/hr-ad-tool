@@ -7,6 +7,7 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite:///:mem
 os.environ["DRY_RUN"] = "true"
 os.environ["SECRET_KEY"] = "test-secret"
 os.environ["SABY_ENABLED"] = "false"
+os.environ["YANDEX_ENABLED"] = "false"
 os.environ["AD_SYNC_CHANGES"] = "false"
 os.environ["LOG_TO_FILE"] = "false"   # тесты не пишут в logs/
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -78,7 +79,7 @@ def as_user(app):
 
 def employee_payload(login_name="ivanov.ii", department=DEPT_A, role="Sbis_Stager", **extra):
     data = {
-        "full_name": "Иванов Иван Иванович", "login": login_name, "email": "ivanov@evostor.ru",
+        "full_name": "Иванов Иван Иванович", "login": login_name, "email": "ivanov@example.org",
         "password": PASSWORD, "confirm": PASSWORD, "department": department, "role": role,
     }
     data.update(extra)

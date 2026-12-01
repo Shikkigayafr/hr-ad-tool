@@ -1,6 +1,6 @@
 # Инфраструктура AD как код
 
-Скрипты разворачивают структуру Active Directory, нужную HR-панели, и базовые групповые политики. Всё описано в `structure.json`, поэтому **лабораторию и боевой домен настраивает один и тот же код**.
+Скрипты разворачивают структуру Active Directory, нужную панели управления сотрудниками, и базовые групповые политики. Всё описано в `structure.json`, поэтому **лабораторию и боевой домен настраивает один и тот же код**.
 
 > ⚠️ Скрипты проверены только на синтаксис (парсер PowerShell). **Запускать сначала в лаборатории** (ВМ в Proxmox, которую можно снести), всегда с `-WhatIf`, и только потом на боевом домене. Набор делегируемых прав в `02-Configure-AD.ps1` составлен по документации и `TROUBLESHOOTING.md`, его минимальность нужно подтвердить на живом AD.
 
@@ -16,8 +16,8 @@
 | 6 | `python scripts/ad_smoke_test.py --yes` | ПК с панелью | вся цепочка панели на тестовой учётке `smoke.*` (создаёт и удаляет её) |
 
 ```powershell
-.\01-Install-ADDS.ps1 -DomainName evostore.local -WhatIf   # сначала посмотреть
-.\01-Install-ADDS.ps1 -DomainName evostore.local
+.\01-Install-ADDS.ps1 -DomainName example.local -WhatIf   # сначала посмотреть
+.\01-Install-ADDS.ps1 -DomainName example.local
 # ...после перезагрузки:
 .\02-Configure-AD.ps1 -WhatIf
 .\02-Configure-AD.ps1
@@ -33,7 +33,7 @@
 ## Что создаётся
 
 ```
-evostore.local
+example.local
 ├── Departments/        ← OU каждого отдела (14 шт., список = saby_config.py)
 ├── Groups/             ← Sbis_Stager, Sbis_Main, Sbis_Senior
 ├── NewUsers/
@@ -49,18 +49,18 @@ evostore.local
 После шага 2 скрипт подскажет значения для `.env`:
 
 ```
-AD_USER=EVOSTORE\svc_hr
-AD_DOMAIN=evostore.local
-BASE_DN=DC=evostore,DC=local
-GROUPS_OU=OU=Groups,DC=evostore,DC=local
-DISABLED_OU=OU=Disabled,DC=evostore,DC=local
+AD_USER=example\svc_hr
+AD_DOMAIN=example.local
+BASE_DN=DC=example,DC=local
+GROUPS_OU=OU=Groups,DC=example,DC=local
+DISABLED_OU=OU=Disabled,DC=example,DC=local
 ```
 Пароль `svc_hr` — в `secrets/ad_password.txt`. После шага 4 скопируйте `ldaps-<сервер>.pem` в `secrets/ldaps-ca.pem` и добавьте `AD_CA_CERTS_FILE=secrets/ldaps-ca.pem`. Затем `DRY_RUN=false`, а `AD_SYNC_CHANGES=true` включайте после того, как `scripts/ad_smoke_test.py` прошёл без ошибок.
 
 ## Раздача программ при загрузке компьютера
 
-1. `03-Create-Gpos.ps1` копирует `infra/deploy/` в `\\evostore.local\NETLOGON\deploy` и создаёт пустую GPO **Workstations - Software deploy**.
-2. Один раз в консоли GPMC: GPO → Изменить → Конфигурация компьютера → Политики → Конфигурация Windows → Сценарии → **Автозагрузка** → «Сценарии PowerShell» → Добавить: `\\evostore.local\NETLOGON\deploy\Install-Software.ps1`.
+1. `03-Create-Gpos.ps1` копирует `infra/deploy/` в `\\example.local\NETLOGON\deploy` и создаёт пустую GPO **Workstations - Software deploy**.
+2. Один раз в консоли GPMC: GPO → Изменить → Конфигурация компьютера → Политики → Конфигурация Windows → Сценарии → **Автозагрузка** → «Сценарии PowerShell» → Добавить: `\\example.local\NETLOGON\deploy\Install-Software.ps1`.
 3. Список программ — `infra/deploy/software.json` (winget-пакеты, а также `msi`/`exe` с сетевой папки). Скрипт идемпотентен: поставленное пропускает. Проверка без установки: `.\Install-Software.ps1 -DryRun`.
 4. Лог на каждом ПК: `C:\ProgramData\ITDeploy\deploy.log`.
 
